@@ -8,6 +8,10 @@ on:
     - cron: "0 7 * * *"   # daily 07:00 UTC
   workflow_dispatch:        # manual "Run workflow" button
 
+# read-only by default; only the heartbeat job below can write to the repo
+permissions:
+  contents: read
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -31,3 +35,47 @@ jobs:
       - name: dbt build (transform + test)
         working-directory: dbt
         run: uv run dbt build --profiles-dir .
+
+  # GitHub disables scheduled workflows in public repos after 60 days without
+  # repo activity (it happened on 2026-09-27). When main has been quiet for 30
+  # days, land a one-line change. It goes through a PR because main is protected.
+  # Separate job so the pipeline's dependencies never see a write token, and
+  # always() so a broken Spotify scrape can't also let the schedule lapse.
+  heartbeat:
+    needs: refresh
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      QUIET_DAYS: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keep the schedule alive
+        run: |
+          age_days=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          echo "Last commit on main was $age_days day(s) ago."
+          if [ "$age_days" -lt "$QUIET_DAYS" ]; then exit 0; fi
+
+          branch="heartbeat/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          date -u +%F > .github/heartbeat
+          git add .github/heartbeat
+          git commit -m "chore: heartbeat to keep the daily refresh scheduled"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "chore: heartbeat" \
+            --body "Automated: keeps GitHub from disabling the daily refresh for inactivity."
+
+          # mergeability is computed asynchronously, so allow a few tries
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge "$branch" --squash --delete-branch; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Could not merge the heartbeat PR; merge it by hand."
+          exit 1

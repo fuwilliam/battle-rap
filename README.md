@@ -14,7 +14,7 @@ A project built to answer the quintessential question: who is the greatest rappe
 
 **Ingestion** — Python 3.12 + [`spotapi`](https://github.com/Aran404/SpotAPI) (Spotify's internal web endpoints — no API key, no Premium needed), seeded by hip-hop genres/playlists, one fetch per artist parallelized with a thread pool. Deps locked with [uv](https://docs.astral.sh/uv/). Scraping an unofficial endpoint means routine partial failures, so the `raw` tables are append-only snapshots: `stg_rappers` keeps each artist's last good observation and `mart.rappers_filtered` retires them only after 14 days unseen, instead of a single rate-limited run emptying the battle pool. Each run's ~5k rows go up as a single Arrow-backed `INSERT` — one round trip, not one per row, which is the difference between a 0.1s load and a 12-minute one over the wire.
 
-**Orchestration** — [GitHub Actions](.github/workflows/refresh-rappers.yml) runs the daily ingest + `dbt build` on a cron.
+**Orchestration** — [GitHub Actions](.github/workflows/refresh-rappers.yml) runs the daily ingest + `dbt build` on a cron. If `main` has been quiet for 30 days, it also merges a one-line heartbeat PR so GitHub doesn't disable the schedule for inactivity.
 
 > Previously: Spotify Web API → Supabase → GCS → BigQuery → Power BI, orchestrated by Airflow. Spotify gated the Web API behind an app-owner Premium subscription, so the stack was rebuilt on free foundations. The full story + the old architecture are archived in [`docs/HISTORY.md`](docs/HISTORY.md).
 
