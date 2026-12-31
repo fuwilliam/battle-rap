@@ -2,7 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
-import type { SeedEntry, Track } from "@/lib/types";
+import type { BracketRun, SeedEntry, Track } from "@/lib/types";
 import { pairEntrants, roundLabel } from "@/lib/bracket";
 import { RapperCard } from "@/components/RapperCard";
 import { BracketTree } from "@/components/BracketTree";
@@ -126,19 +126,32 @@ async function fetchTracks(
   }>;
 }
 
+// Retries hiccups and rate limiting; a 4xx rejection won't change, so drop it.
+async function sendPick(body: string) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch("/api/bracket/vote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    }).catch(() => null);
+    if (res && res.status < 500 && res.status !== 429) return;
+    const waitSec = Number(res?.headers.get("Retry-After")) || 2 ** attempt;
+    await new Promise((r) => setTimeout(r, waitSec * 1000));
+  }
+}
+
 export function BracketArena({
   entrants,
+  token,
   onPlayAgain,
-}: {
-  entrants: SeedEntry[];
-  onPlayAgain: () => void;
-}) {
+}: BracketRun & { onPlayAgain: () => void }) {
   const [state, dispatch] = useReducer(reducer, entrants, (seeded): BracketState => ({
     rounds: [pairEntrants(seeded).map(([a, b]) => ({ a, b }))],
   }));
   const [picked, setPicked] = useState<string | null>(null);
-  // one id per playthrough, so every pick in this bracket groups together
-  const [runId] = useState(() => crypto.randomUUID());
+  // Picks are sent in order: the server only accepts a match once both artists'
+  // previous wins are recorded.
+  const sendQueueRef = useRef<Promise<void>>(Promise.resolve());
   // artist_id -> track ids already served as this bracket run's hover-preview
   // clip, so an artist advancing through multiple rounds doesn't repeat one.
   // A ref (not state) because it's write-only bookkeeping -- updating it
@@ -207,18 +220,19 @@ export function BracketArena({
     setPicked(winnerId);
 
     const matchesInRound = state.rounds[current.roundIdx].length;
-    fetch("/api/bracket/vote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        run_id: runId,
-        matches_in_round: matchesInRound,
-        winner_id: winnerId,
-        loser_id: loserId,
-      }),
-    }).catch(() => {});
+    const body = JSON.stringify({
+      token,
+      matches_in_round: matchesInRound,
+      winner_id: winnerId,
+      loser_id: loserId,
+    });
+    sendQueueRef.current = sendQueueRef.current.then(() => sendPick(body));
 
     await new Promise((r) => setTimeout(r, 350)); // let the pick animation read
+    if (matchesInRound === 1) {
+      // the champion screen shows this artist's record, so let the final land first
+      await Promise.race([sendQueueRef.current, new Promise((r) => setTimeout(r, 3000))]);
+    }
 
     dispatch({ type: "pickWinner", roundIdx: current.roundIdx, matchIdx: current.matchIdx, winnerId });
     setPicked(null);

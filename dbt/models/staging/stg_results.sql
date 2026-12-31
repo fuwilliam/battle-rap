@@ -10,7 +10,9 @@ with results as (
         winner_id,
         loser_id,
         cast(voted_at as timestamp) as voted_at,
-        row_number() over (partition by winner_id, loser_id, cast(voted_at as timestamp)) as row_number
+        -- one vote per matchup: the app skips repeats, but two servers handling the
+        -- same matchup at once could still both insert it
+        row_number() over (partition by matchup_id order by voted_at) as row_number
     from {{ source('raw', 'results') }}
 )
 

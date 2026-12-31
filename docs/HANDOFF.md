@@ -10,6 +10,11 @@ Updated 2026-12-31. Current state only: replace what is out of date, don't appen
 - The upkeep PR (branch `chore/upkeep-and-mobile`) brought Next.js 16.5.3, the
   phone layout, tap-to-play previews, frontend CI and the heartbeat job.
 
+- Votes need a token the server signed when it served the matchup or bracket
+  (`frontend/lib/voteToken.ts`), and each one counts once. The rate limit
+  (`frontend/lib/rateLimit.ts`) is per server instance; a Vercel Firewall rule
+  would make it global.
+
 ## Check first
 
 - [ ] The scheduled refresh is running: `gh run list --workflow refresh-rappers.yml`
@@ -20,9 +25,6 @@ Updated 2026-12-31. Current state only: replace what is out of date, don't appen
 
 ## Next, in this order
 
-- [ ] **Protect the votes.** `/api/vote` and `/api/bracket/vote` accept any two
-      different strings. Check both ids against `mart.rappers_filtered`, limit
-      `matches_in_round` to real values, and add a rate limit.
 - [ ] **Speed up matchups** (about 1-2s each, homepage 4.8s on a first hit).
       `pairTracks` in `frontend/lib/data.ts` scrapes up to 12 Spotify pages with
       only an in-memory cache. Save track metadata in a table, and cache the

@@ -1,16 +1,22 @@
 import { recordVote } from "@/lib/data";
+import { limitVotes } from "@/lib/rateLimit";
+import { readVoteToken } from "@/lib/voteToken";
 
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const winnerId = body?.winner_id;
-    const loserId = body?.loser_id;
+  const limited = limitVotes(request);
+  if (limited) return limited;
 
-    if (typeof winnerId !== "string" || typeof loserId !== "string" || winnerId === loserId) {
-      return Response.json({ error: "Invalid winner_id/loser_id" }, { status: 400 });
+  try {
+    const body = await request.json().catch(() => null);
+    const matchup = readVoteToken(body?.token, "matchup");
+    const winnerId = body?.winner_id;
+
+    if (!matchup || !matchup.artists.includes(winnerId)) {
+      return Response.json({ error: "Invalid or expired matchup" }, { status: 400 });
     }
 
-    await recordVote(winnerId, loserId);
+    const loserId = matchup.artists.find((id) => id !== winnerId)!;
+    await recordVote(matchup.id, winnerId, loserId);
     return Response.json({ ok: true });
   } catch (err) {
     console.error("POST /api/vote failed:", err);
