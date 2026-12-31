@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { BracketMode, SeedEntry } from "@/lib/types";
+import type { BracketMode, BracketRun } from "@/lib/types";
 
 const SIZES = [16, 32, 64] as const;
 
@@ -22,7 +22,7 @@ const MODES: { key: BracketMode; label: string; description: string }[] = [
 export function BracketSizePicker({
   onReady,
 }: {
-  onReady: (entrants: SeedEntry[]) => void;
+  onReady: (run: BracketRun) => void;
 }) {
   const [mode, setMode] = useState<BracketMode>("major_league");
   const [loadingSize, setLoadingSize] = useState<number | null>(null);
@@ -36,7 +36,7 @@ export function BracketSizePicker({
       const res = await fetch(`/api/bracket?size=${size}&mode=${mode}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "Failed to build bracket");
-      onReady(data.entrants);
+      onReady({ entrants: data.entrants, token: data.token });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to build bracket");
       setLoadingSize(null);

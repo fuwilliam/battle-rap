@@ -32,6 +32,7 @@ export type Matchup = {
   rapper2: Rapper;
   tracks1: Track[];
   tracks2: Track[];
+  token: string; // signed by the server, sent back with the vote
 };
 
 export type RankingRow = {
@@ -46,6 +47,9 @@ export type RankingRow = {
 };
 
 export type SeedEntry = Rapper & { seed: number };
+
+// token: signed by the server, sent back with every pick
+export type BracketRun = { entrants: SeedEntry[]; token: string };
 
 export type BracketMode = "major_league" | "random";
 

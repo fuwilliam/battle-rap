@@ -22,7 +22,7 @@ export function VoteArena({ initial }: { initial: Matchup }) {
     prefetch();
   }, [prefetch]);
 
-  async function vote(winner: Rapper, loser: Rapper) {
+  async function vote(winner: Rapper) {
     if (busy) return;
     setBusy(true);
     setPicked(winner.artist_id);
@@ -31,7 +31,7 @@ export function VoteArena({ initial }: { initial: Matchup }) {
     fetch("/api/vote", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ winner_id: winner.artist_id, loser_id: loser.artist_id }),
+      body: JSON.stringify({ token: matchup.token, winner_id: winner.artist_id }),
     }).catch(() => {});
 
     // short beat so the pick animation reads
@@ -61,7 +61,7 @@ export function VoteArena({ initial }: { initial: Matchup }) {
           picked={picked === rapper1.artist_id}
           dimmed={picked !== null && picked !== rapper1.artist_id}
           disabled={busy}
-          onPick={() => vote(rapper1, rapper2)}
+          onPick={() => vote(rapper1)}
         />
         <div className="self-center pt-24 text-base font-bold sm:text-2xl text-white/50">vs</div>
         <RapperCard
@@ -70,7 +70,7 @@ export function VoteArena({ initial }: { initial: Matchup }) {
           picked={picked === rapper2.artist_id}
           dimmed={picked !== null && picked !== rapper2.artist_id}
           disabled={busy}
-          onPick={() => vote(rapper2, rapper1)}
+          onPick={() => vote(rapper2)}
         />
       </div>
 

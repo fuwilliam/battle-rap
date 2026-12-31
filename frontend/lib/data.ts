@@ -1,4 +1,5 @@
 import { execute, query } from "./motherduck";
+import { createVoteToken } from "./voteToken";
 import type { BracketMode, BracketRankingRow, Matchup, Rapper, RankingRow, SeedEntry, Track } from "./types";
 
 // Eligibility (flag_core_genre + monthly_listeners >= 1M + followers >= 100k)
@@ -111,6 +112,11 @@ export async function getMatchup(): Promise<Matchup> {
     rapper2: { ...rapper2, preview_url: preview2, preview_track_name: previewTrackName2, preview_credit: previewCredit2 },
     tracks1,
     tracks2,
+    token: createVoteToken({
+      kind: "matchup",
+      id: crypto.randomUUID(),
+      artists: [rapper1.artist_id, rapper2.artist_id],
+    }),
   };
 }
 
@@ -192,11 +198,28 @@ async function scrapeTrackMeta(trackId?: string): Promise<TrackMeta> {
   return promise;
 }
 
-export async function recordVote(winnerId: string, loserId: string): Promise<void> {
-  await execute(
-    `INSERT INTO raw.results (matchup_id, winner_id, loser_id, voted_at)
-     VALUES (?, ?, ?, now()::TIMESTAMP)`,
-    [crypto.randomUUID(), winnerId, loserId],
+// Vote inserts check for an earlier copy first. DuckDB wouldn't see a copy still
+// being written on another connection, so run them one at a time per instance.
+let voteQueue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = voteQueue.then(task);
+  voteQueue = run.catch(() => {});
+  return run;
+}
+
+// matchupId comes from the signed token; a repeat of the same one is a no-op.
+export async function recordVote(
+  matchupId: string,
+  winnerId: string,
+  loserId: string,
+): Promise<void> {
+  await oneAtATime(() =>
+    execute(
+      `INSERT INTO raw.results (matchup_id, winner_id, loser_id, voted_at)
+       SELECT ?::VARCHAR, ?::VARCHAR, ?::VARCHAR, now()::TIMESTAMP
+       WHERE NOT EXISTS (SELECT 1 FROM raw.results WHERE matchup_id = ?)`,
+      [matchupId, winnerId, loserId, matchupId],
+    ),
   );
 }
 
@@ -372,12 +395,14 @@ async function getMajorLeaguePool(size: number): Promise<SeedEntry[]> {
 // skew that leaderboard's win rate. `matchesInRound` is however many matches
 // were being played in that round (2 = Final Four, 1 = the Final) -- enough
 // for getBracketRanking to derive championships/Final Four appearances.
+// Returns false if either artist hasn't won their previous match in this run.
 export async function recordBracketVote(
   runId: string,
   matchesInRound: number,
   winnerId: string,
   loserId: string,
-): Promise<void> {
+  isFirstRound: boolean,
+): Promise<boolean> {
   // Defensive create: the ingestion job (ingestion/load_rappers.py) bootstraps
   // this table too, but only runs on its daily schedule -- don't make a
   // same-day deploy of bracket mode 500 until the next run.
@@ -387,11 +412,31 @@ export async function recordBracketVote(
        run_id VARCHAR, matches_in_round BIGINT, winner_id VARCHAR, loser_id VARCHAR, voted_at TIMESTAMP
      )`,
   );
-  await execute(
-    `INSERT INTO raw.bracket_results (run_id, matches_in_round, winner_id, loser_id, voted_at)
-     VALUES (?, ?, ?, ?, now()::TIMESTAMP)`,
-    [runId, matchesInRound, winnerId, loserId],
-  );
+  return oneAtATime(async () => {
+    if (!isFirstRound) {
+      const [{ winners }] = await query<{ winners: number }>(
+        `SELECT count(DISTINCT winner_id) AS winners FROM raw.bracket_results
+         WHERE run_id = ? AND matches_in_round = ? AND winner_id IN (?, ?)`,
+        [runId, matchesInRound * 2, winnerId, loserId],
+      );
+      if (winners < 2) return false;
+    }
+    // an artist plays once per round, so a repeat for either one is a no-op
+    await execute(
+      `INSERT INTO raw.bracket_results (run_id, matches_in_round, winner_id, loser_id, voted_at)
+       SELECT ?::VARCHAR, ?::BIGINT, ?::VARCHAR, ?::VARCHAR, now()::TIMESTAMP
+       WHERE NOT EXISTS (
+         SELECT 1 FROM raw.bracket_results
+         WHERE run_id = ? AND matches_in_round = ?
+           AND (winner_id IN (?, ?) OR loser_id IN (?, ?))
+       )`,
+      [
+        runId, matchesInRound, winnerId, loserId,
+        runId, matchesInRound, winnerId, loserId, winnerId, loserId,
+      ],
+    );
+    return true;
+  });
 }
 
 // Bracket standings: proven bracket win rate + championships + Final Four

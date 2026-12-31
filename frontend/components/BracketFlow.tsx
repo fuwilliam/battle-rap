@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import type { SeedEntry } from "@/lib/types";
+import type { BracketRun } from "@/lib/types";
 import { BracketSizePicker } from "@/components/BracketSizePicker";
 import { BracketArena } from "@/components/BracketArena";
 
 export function BracketFlow() {
-  const [entrants, setEntrants] = useState<SeedEntry[] | null>(null);
+  const [run, setRun] = useState<BracketRun | null>(null);
 
-  if (!entrants) {
-    return <BracketSizePicker onReady={setEntrants} />;
+  if (!run) {
+    return <BracketSizePicker onReady={setRun} />;
   }
 
-  return <BracketArena entrants={entrants} onPlayAgain={() => setEntrants(null)} />;
+  return <BracketArena {...run} onPlayAgain={() => setRun(null)} />;
 }

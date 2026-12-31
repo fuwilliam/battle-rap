@@ -1,4 +1,5 @@
 import { getBracketPool } from "@/lib/data";
+import { createVoteToken } from "@/lib/voteToken";
 import type { BracketMode } from "@/lib/types";
 
 const VALID_SIZES = [16, 32, 64];
@@ -25,7 +26,13 @@ export async function GET(request: Request) {
 
   try {
     const entrants = await getBracketPool(size, mode);
-    return Response.json({ size, mode, entrants });
+    // entrants come back in seed order, which is what the token has to record
+    const token = createVoteToken({
+      kind: "bracket",
+      id: crypto.randomUUID(),
+      artists: entrants.map((e) => e.artist_id),
+    });
+    return Response.json({ size, mode, entrants, token });
   } catch (err) {
     console.error("GET /api/bracket failed:", err);
     const message = err instanceof Error ? err.message : "Failed to build bracket pool";
