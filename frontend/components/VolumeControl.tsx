@@ -1,25 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { getMasterVolume, setMasterVolume, subscribeMasterVolume } from "@/lib/masterVolume";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  DEFAULT_VOLUME,
+  getMasterVolume,
+  setMasterVolume,
+  subscribeMasterVolume,
+} from "@/lib/masterVolume";
 
 export function VolumeControl() {
-  // Real value is read from localStorage on mount (see masterVolume.ts) --
-  // start at the same default so there's no server/client mismatch.
-  const [volume, setVolume] = useState(0.5);
+  // localStorage-backed, so the server render uses the default and React swaps
+  // in the stored value after hydration.
+  const volume = useSyncExternalStore(
+    subscribeMasterVolume,
+    getMasterVolume,
+    () => DEFAULT_VOLUME,
+  );
   // Last nonzero volume, so clicking the icon to unmute restores it instead
   // of just always jumping back to the default.
-  const lastNonZeroRef = useRef(0.5);
+  const lastNonZeroRef = useRef(DEFAULT_VOLUME);
 
   useEffect(() => {
-    const initial = getMasterVolume();
-    setVolume(initial);
-    if (initial > 0) lastNonZeroRef.current = initial;
-    return subscribeMasterVolume((v) => {
-      setVolume(v);
-      if (v > 0) lastNonZeroRef.current = v;
-    });
-  }, []);
+    if (volume > 0) lastNonZeroRef.current = volume;
+  }, [volume]);
 
   function toggleMute() {
     setMasterVolume(volume > 0 ? 0 : lastNonZeroRef.current);

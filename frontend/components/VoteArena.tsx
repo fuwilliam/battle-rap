@@ -53,8 +53,8 @@ export function VoteArena({ initial }: { initial: Matchup }) {
   const { rapper1, rapper2, tracks1, tracks2 } = matchup;
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-8">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-4 sm:gap-6">
+    <section className="mx-auto max-w-5xl px-3 py-6 sm:px-4 sm:py-8">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-6">
         <RapperCard
           rapper={rapper1}
           tracks={tracks1}
@@ -63,7 +63,7 @@ export function VoteArena({ initial }: { initial: Matchup }) {
           disabled={busy}
           onPick={() => vote(rapper1, rapper2)}
         />
-        <div className="self-center pt-24 text-2xl font-bold text-white/50">vs</div>
+        <div className="self-center pt-24 text-base font-bold sm:text-2xl text-white/50">vs</div>
         <RapperCard
           rapper={rapper2}
           tracks={tracks2}

@@ -36,19 +36,30 @@ function formatDuration(ms: number | null): string {
 // card image), styled after Spotify's own embed using the metadata scraped
 // alongside the preview URL (art, duration, explicit flag, credit, tint).
 function TrackRow({ track }: { track: Track }) {
-  const { audioRef, isPlaying, start, stop } = useHoverPreview(track.preview_url);
+  const { audioRef, audioProps, hoverProps, isPlaying, toggle } = useHoverPreview(track.preview_url);
+  // a mouse is already previewing via hover, so its clicks shouldn't toggle
+  const mouseClickRef = useRef(false);
 
   return (
-    <div
-      onMouseEnter={start}
-      onMouseLeave={stop}
-      className={`flex min-w-0 items-center gap-3 rounded-xl border p-2 transition duration-200 ${
+    <button
+      type="button"
+      {...hoverProps}
+      onPointerDown={(e) => {
+        mouseClickRef.current = e.pointerType === "mouse";
+      }}
+      onClick={() => {
+        if (!mouseClickRef.current) toggle();
+        mouseClickRef.current = false;
+      }}
+      disabled={!track.preview_url}
+      aria-pressed={isPlaying}
+      className={`flex w-full min-w-0 items-center gap-2 rounded-xl border p-2 text-left transition sm:gap-3 duration-200 ${
         isPlaying ? "border-accent/60" : "border-transparent"
       }`}
       style={track.tint_color ? { backgroundColor: track.tint_color } : undefined}
     >
-      {track.preview_url && <audio ref={audioRef} src={track.preview_url} preload="none" />}
-      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-white/10">
+      {track.preview_url && <audio ref={audioRef} src={track.preview_url} preload="none" {...audioProps} />}
+      <div className="relative h-9 w-9 shrink-0 sm:h-12 sm:w-12 overflow-hidden rounded-md bg-white/10">
         {track.image_url && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={track.image_url} alt="" className="h-full w-full object-cover" />
@@ -70,13 +81,13 @@ function TrackRow({ track }: { track: Track }) {
         </div>
         {track.credit && <p className="truncate text-xs text-white/60">{track.credit}</p>}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
+      <div className="hidden shrink-0 flex-col items-end gap-0.5 text-xs sm:flex">
         {track.playcount != null && (
           <span className="font-semibold text-white/80">{streamsFormat.format(track.playcount)}</span>
         )}
         <span className="text-white/50">{formatDuration(track.duration_ms)}</span>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -97,7 +108,10 @@ export function RapperCard({
   onPick: () => void;
   autoplay?: boolean;
 }) {
-  const { audioRef, isPlaying, start, stop } = useHoverPreview(rapper.preview_url, autoplay);
+  const { audioRef, audioProps, hoverProps, isPlaying, toggle } = useHoverPreview(
+    rapper.preview_url,
+    autoplay,
+  );
   const marqueeTextRef = useRef<HTMLSpanElement>(null);
   const marqueeContainerRef = useRef<HTMLSpanElement>(null);
   const [marquee, setMarquee] = useState<{ overflowing: boolean; duration: number }>({
@@ -128,12 +142,11 @@ export function RapperCard({
     <div
       className={`flex min-w-0 flex-col gap-3 transition duration-300 ${dimmed ? "opacity-40" : "opacity-100"}`}
     >
-      {rapper.preview_url && <audio ref={audioRef} src={rapper.preview_url} preload="none" />}
+      {rapper.preview_url && <audio ref={audioRef} src={rapper.preview_url} preload="none" {...audioProps} />}
       <button
         type="button"
         onClick={onPick}
-        onMouseEnter={start}
-        onMouseLeave={stop}
+        {...hoverProps}
         disabled={disabled}
         className={`group relative aspect-square w-full overflow-hidden rounded-2xl border-2 transition duration-200
           ${picked ? "border-accent shadow-[0_0_40px_-8px_var(--accent)]" : "border-white/10"}
@@ -145,9 +158,9 @@ export function RapperCard({
           alt={rapper.artist_name}
           className="h-full w-full object-cover transition duration-300 group-enabled:group-hover:scale-105"
         />
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-4 text-left">
-          <h2 className="text-2xl font-bold leading-tight">{rapper.artist_name}</h2>
-          <p className="text-sm text-white/70">
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3 text-left sm:p-4">
+          <h2 className="text-lg font-bold leading-tight sm:text-2xl">{rapper.artist_name}</h2>
+          <p className="text-xs text-white/70 sm:text-sm">
             {compact.format(rapper.monthly_listeners)} monthly listeners
           </p>
         </div>
@@ -198,6 +211,19 @@ export function RapperCard({
           </div>
         )}
       </button>
+
+      {/* no hover on touch screens, and tapping the picture votes -- so the
+          artist's clip gets its own button there */}
+      {rapper.preview_url && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={`${isPlaying ? "Stop" : "Play"} ${rapper.artist_name} preview`}
+          className="hidden min-h-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sm font-medium text-white/80 pointer-coarse:flex"
+        >
+          {isPlaying ? "■ Stop" : "▶ Preview"}
+        </button>
+      )}
 
       <div className="flex min-w-0 flex-col gap-2">
         {tracks.map((t) => (
