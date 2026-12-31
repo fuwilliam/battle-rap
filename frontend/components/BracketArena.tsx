@@ -271,11 +271,11 @@ export function BracketArena({
   const remainingMatches = state.rounds[current.roundIdx].length;
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-8">
+    <section className="mx-auto max-w-5xl px-3 py-6 sm:px-4 sm:py-8">
       <p className="mb-6 text-center text-sm uppercase tracking-widest text-white/50">
         {roundLabel(remainingMatches)} · #{currentMatch.a.seed} vs #{currentMatch.b.seed}
       </p>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-4 sm:gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-6">
         <RapperCard
           rapper={{
             ...currentMatch.a,
@@ -289,7 +289,7 @@ export function BracketArena({
           disabled={picked !== null}
           onPick={() => pick(currentMatch.a.artist_id, currentMatch.b.artist_id)}
         />
-        <div className="self-center pt-24 text-2xl font-bold text-white/50">vs</div>
+        <div className="self-center pt-24 text-base font-bold sm:text-2xl text-white/50">vs</div>
         <RapperCard
           rapper={{
             ...currentMatch.b,

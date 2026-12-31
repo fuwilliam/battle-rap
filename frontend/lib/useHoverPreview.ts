@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { getMasterVolume, subscribeMasterVolume } from "./masterVolume";
 import { audioBus, type Pausable } from "./spotifyEmbed";
 
@@ -20,12 +20,15 @@ export function useHoverPreview(url: string | null, autoplay = false) {
     if (fadeRef.current) clearInterval(fadeRef.current);
     fadeRef.current = setInterval(() => {
       const step = 0.08;
-      if (Math.abs(el.volume - target) <= step) {
-        el.volume = target;
+      const before = el.volume;
+      const next =
+        Math.abs(before - target) <= step ? target : before + (before < target ? step : -step);
+      el.volume = next;
+      // iOS ignores writes to volume, so a fade there would never reach its
+      // target (and stop() would never pause) -- finish immediately instead.
+      if (next === target || el.volume === before) {
         if (fadeRef.current) clearInterval(fadeRef.current);
         onDone?.();
-      } else {
-        el.volume += el.volume < target ? step : -step;
       }
     }, 40);
   }, []);
@@ -44,6 +47,7 @@ export function useHoverPreview(url: string | null, autoplay = false) {
     audioBus.claim(busHandle.current); // pause any playing track/clip first
     el.currentTime = 0;
     el.volume = 0;
+    el.muted = getMasterVolume() === 0; // iOS honors muted but not volume
     el
       .play()
       .then(() => {
@@ -52,6 +56,25 @@ export function useHoverPreview(url: string | null, autoplay = false) {
       })
       .catch(() => {}); // ignore autoplay blocks
   }, [url, fadeTo]);
+
+  // The clip ran out, or its src was swapped (next matchup) mid-play.
+  const onClipOver = useCallback(() => {
+    if (fadeRef.current) clearInterval(fadeRef.current);
+    audioBus.release(busHandle.current);
+    setIsPlaying(false);
+  }, []);
+
+  // Mouse: play while hovering. Touch and keyboard have no hover, so they
+  // toggle on click instead (see `toggle`).
+  const hoverProps = {
+    onPointerEnter: (e: PointerEvent) => {
+      if (e.pointerType === "mouse") start();
+    },
+    onPointerLeave: (e: PointerEvent) => {
+      if (e.pointerType === "mouse") stop();
+    },
+  };
+  const toggle = isPlaying ? stop : start;
 
   // the bus pauses this clip by calling this handle
   useEffect(() => {
@@ -64,7 +87,9 @@ export function useHoverPreview(url: string | null, autoplay = false) {
     if (!isPlaying) return;
     return subscribeMasterVolume((v) => {
       const el = audioRef.current;
-      if (el) el.volume = v;
+      if (!el) return;
+      el.volume = v;
+      el.muted = v === 0;
     });
   }, [isPlaying]);
 
@@ -86,5 +111,7 @@ export function useHoverPreview(url: string | null, autoplay = false) {
     [],
   );
 
-  return { audioRef, isPlaying, start, stop };
+  const audioProps = { onEnded: onClipOver, onEmptied: onClipOver };
+
+  return { audioRef, audioProps, hoverProps, isPlaying, toggle };
 }
